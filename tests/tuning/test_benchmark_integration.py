@@ -34,7 +34,6 @@ def test_private_stage_base_helper_signatures_present() -> None:
 def test_tuned_vs_untuned_materialized_config_changes_sha256(
     tmp_path: Path, monkeypatch
 ) -> None:
-    monkeypatch.setattr(bench_mod, "REPO_ROOT", tmp_path)
     save_tuned(
         "a1",
         "sequential",
