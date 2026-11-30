@@ -111,6 +111,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--task-order", nargs="+", default=None)
     parser.add_argument("--heldout-task", action="append", default=[])
+    parser.add_argument("--skip-test", action="store_true", default=False)
+    parser.add_argument("--tuned", type=str, default="auto")
 
     return parser.parse_args(argv)
 
@@ -257,6 +259,9 @@ def run_one(
     n_frozen: int,
     run_name: str,
     start_time: float,
+    *,
+    tuned_source: str | None = None,
+    tuned_sha256: str | None = None,
 ) -> int:
     train_cfg = cfg.training
     objective: A3HybridConfig = cfg.objective
@@ -347,6 +352,8 @@ def run_one(
                 "epochs": {domain.name: domain.epochs for domain in domains},
                 "jit": train_cfg.jit,
                 "runtime_data": runtime_data.metadata,
+                "tuned_source": tuned_source,
+                "tuned_sha256": tuned_sha256,
             },
         )
 
@@ -425,20 +432,20 @@ def run_one(
         # ---------------------------------------------------------
 
         test_results = {}
+        if not args.skip_test:
+            for name, test_set in test_sets.items():
+                result = eval_fn(
+                    params,
+                    test_set,
+                )
 
-        for name, test_set in test_sets.items():
-            result = eval_fn(
-                params,
-                test_set,
-            )
+                test_results[name] = result
 
-            test_results[name] = result
-
-            writer.log(
-                "test",
-                domain=name,
-                **result,
-            )
+                writer.log(
+                    "test",
+                    domain=name,
+                    **result,
+                )
 
         summary["test"] = test_results
 
@@ -475,13 +482,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     start_time = time.time()
 
+    from tuning.store import resolve_tuned
+
     cfg = apply_overrides(
         load_configs(
             args.config,
             A3HybridConfig,
             objective_section="a3_hybrid",
+            tuned=args.tuned,
+            method="a3",
+            protocol=args.training_mode,
+            runtime_source=args.runtime_source,
         ),
         args,
+    )
+    tuned_res = resolve_tuned(
+        method="a3",
+        protocol=args.training_mode,
+        mode=args.tuned,
+        epochs=cfg.training.epochs,
+        batch_size=cfg.training.batch_size,
+        seq_len=cfg.training.seq_len,
+        model=cfg.training.model,
+        runtime_source=args.runtime_source,
+        rank=cfg.adapter.rank,
     )
 
     train_cfg = cfg.training
@@ -528,7 +552,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     domains = runtime_data.tasks
 
     # Select the final evaluation split.
-    if args.split == "test":
+    if args.skip_test:
+        test_sets = {}
+    elif args.split == "test":
         test_sets = runtime_data.get_test_sets(
             train_cfg.batch_size,
             eval_batches,
@@ -587,6 +613,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             n_frozen,
             run_name,
             start_time,
+            tuned_source=tuned_res.source,
+            tuned_sha256=tuned_res.sha256,
         )
 
     return status

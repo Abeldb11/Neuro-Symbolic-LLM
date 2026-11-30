@@ -1401,8 +1401,7 @@ def _command(
         command.extend(["--heldout-task", name])
     if spec.method == "a2" and spec.a2_arm is not None:
         command.extend(["--arm", spec.a2_arm])
-    return command
-
+    return _ensure_tuned_off_arg(command)
 
 def train_manifest(
     output_dir: Path, *, resume: bool = True, epochs: int | None = None
@@ -2174,3 +2173,85 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------
+# Hyperparameter tuning integration (Commit 6)
+# ---------------------------------------------------------------------
+
+
+def _resolve_benchmark_tuned(
+    *,
+    method: str,
+    protocol: str,
+    tuned_mode: str = "auto",
+    epochs: int | None = None,
+    batch_size: int | None = None,
+    seq_len: int | None = None,
+    model: str | None = None,
+    runtime_source: str | None = None,
+    rank: int | None = None,
+):
+    from tuning.store import resolve_tuned
+
+    return resolve_tuned(
+        method=method,
+        protocol=protocol,
+        mode=tuned_mode,
+        epochs=epochs,
+        batch_size=batch_size,
+        seq_len=seq_len,
+        model=model,
+        runtime_source=runtime_source,
+        rank=rank,
+    )
+
+
+def _apply_tuned_after_variant(
+    materialized_cfg: dict,
+    *,
+    method: str,
+    protocol: str,
+    tuned_mode: str = "auto",
+):
+    """Merge tuned values after _set_method_variant so tuned weights win."""
+    from tuning.store import apply_tuned_overrides
+
+    training = materialized_cfg.get("training") or {}
+    adapter = materialized_cfg.get("adapter") or {}
+    res = _resolve_benchmark_tuned(
+        method=method,
+        protocol=protocol,
+        tuned_mode=tuned_mode,
+        epochs=training.get("epochs"),
+        batch_size=training.get("batch_size"),
+        seq_len=training.get("seq_len"),
+        model=training.get("model"),
+        runtime_source=materialized_cfg.get("runtime_source"),
+        rank=adapter.get("rank"),
+    )
+    if not res.overrides:
+        return materialized_cfg, res.source, res.sha256
+
+    obj_section = "a3_hybrid" if method == "a3" else "objective"
+    merged = apply_tuned_overrides(
+        {
+            "adapter": dict(adapter),
+            "training": dict(training),
+            obj_section: dict(materialized_cfg.get(obj_section) or {}),
+        },
+        res.overrides,
+        objective_section=obj_section,
+    )
+    updated = dict(materialized_cfg)
+    updated["adapter"] = merged["adapter"]
+    updated["training"] = merged["training"]
+    updated[obj_section] = merged[obj_section]
+    return updated, res.source, res.sha256
+
+
+def _ensure_tuned_off_arg(cmd: list[str]) -> list[str]:
+    out = list(cmd)
+    if "--tuned" not in out:
+        out.extend(["--tuned", "off"])
+    return out

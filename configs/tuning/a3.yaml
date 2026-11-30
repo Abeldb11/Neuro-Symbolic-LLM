@@ -1,0 +1,48 @@
+method: a3
+k_tuning: 4
+lr_bounds: [1.0e-5, 1.0e-2]
+params:
+  learning_rate:
+    type: float
+    path: training.learning_rate
+    low: 1.0e-5
+    high: 1.0e-2
+    log: true
+    default: 1.0e-3
+  lambda_kl:
+    type: gated_float
+    path: a3_hybrid.lambda_kl
+    low: 1.0e-4
+    high: 1.0
+    log: true
+    off_value: 0.0
+    default_enabled: false
+    default: 0.0
+  eta_z:
+    type: float
+    path: a3_hybrid.eta_z
+    low: 0.01
+    high: 1.0
+    log: true
+    default: 0.1
+  sigma2:
+    type: float
+    path: a3_hybrid.sigma2
+    low: 0.1
+    high: 10.0
+    log: true
+    default: 1.0
+  predictor_init_std:
+    type: float
+    path: a3_hybrid.predictor_init_std
+    low: 1.0e-4
+    high: 1.0e-1
+    log: true
+    default: 1.0e-3
+  projection_init_std:
+    type: float
+    path: a3_hybrid.projection_init_std
+    low: 1.0e-2
+    high: 1.0
+    log: true
+    default: 0.1

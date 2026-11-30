@@ -168,6 +168,11 @@ def load_configs(
     path: Path,
     objective_cls: type[Any],
     objective_section: str = "objective",
+    *,
+    tuned: str | Path | None = None,
+    method: str | None = None,
+    protocol: str | None = None,
+    runtime_source: str | None = None,
 ) -> RunConfig:
     """Load stage configuration together with shared training settings.
 
@@ -299,13 +304,50 @@ def load_configs(
         **stage_training,
     }
 
+    objective_raw: dict[str, Any] = dict(raw.get(objective_section) or {})
+
+    # ---------------------------------------------------------
+    # Optional tuned hyperparameter overrides
+    # ---------------------------------------------------------
+
+    if tuned is not None and str(tuned).lower() != "off":
+        from tuning.store import apply_tuned_overrides, resolve_tuned
+
+        resolved = resolve_tuned(
+            method=method,
+            protocol=protocol,
+            mode=tuned,
+            epochs=training_config.get("epochs"),
+            batch_size=training_config.get("batch_size"),
+            seq_len=training_config.get("seq_len"),
+            model=training_config.get("model"),
+            runtime_source=runtime_source,
+            rank=adapter_config.get("rank"),
+            repo_root=repo_root,
+        )
+        if resolved.overrides:
+            merged = apply_tuned_overrides(
+                {
+                    "adapter": adapter_config,
+                    "training": training_config,
+                    objective_section: objective_raw,
+                },
+                resolved.overrides,
+                objective_section=objective_section,
+                logger=log,
+            )
+            adapter_config = merged["adapter"]
+            training_config = merged["training"]
+            objective_raw = merged[objective_section]
+            adapter = ResidualConfig.from_dict(adapter_config)
+
     training_cfg = TrainingConfig.from_dict(training_config)
 
     # ---------------------------------------------------------
     # Load stage-specific objective
     # ---------------------------------------------------------
 
-    objective = objective_cls.from_dict(raw.get(objective_section) or {})
+    objective = objective_cls.from_dict(objective_raw)
 
     # ---------------------------------------------------------
     # Load optional legacy domains

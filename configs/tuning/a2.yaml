@@ -1,0 +1,64 @@
+method: a2
+arm: full
+lr_bounds: [1.0e-5, 1.0e-2]
+params:
+  learning_rate:
+    type: float
+    path: training.learning_rate
+    low: 1.0e-5
+    high: 1.0e-2
+    log: true
+    default: 1.0e-3
+  lambda_kl:
+    type: gated_float
+    path: objective.lambda_kl
+    low: 1.0e-4
+    high: 1.0
+    log: true
+    off_value: 0.0
+    default_enabled: false
+    default: 0.0
+  lambda_wd:
+    type: gated_float
+    path: objective.lambda_wd
+    low: 1.0e-6
+    high: 1.0e-1
+    log: true
+    off_value: 0.0
+    default_enabled: false
+    default: 0.0
+  cpc_weight:
+    type: float
+    path: objective.cpc.weight
+    low: 1.0e-3
+    high: 1.0
+    log: true
+    default: 0.05
+  cpc_tau:
+    type: float
+    path: objective.cpc.tau
+    low: 0.02
+    high: 1.0
+    log: true
+    default: 0.1
+  stab_weight:
+    type: float
+    path: objective.stab.weight
+    low: 1.0e-3
+    high: 1.0
+    log: true
+    default: 0.1
+  hid_weight:
+    type: float
+    path: objective.hid.weight
+    low: 1.0e-3
+    high: 1.0
+    log: true
+    default: 0.1
+  predictor_lr_mult:
+    type: float
+    path: objective.hid.predictor_lr_mult
+    low: 0.1
+    high: 10.0
+    log: true
+    default: 1.0

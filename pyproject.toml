@@ -59,6 +59,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+tuning = ["optuna>=4.5,<6"]
 # CUDA-enabled JAX; install according to the host CUDA environment.
 gpu = [
     "jax[cuda12]>=0.4.30",
