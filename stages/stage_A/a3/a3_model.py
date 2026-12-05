@@ -399,6 +399,34 @@ class A3Model:
             steps=steps,
         )
 
+    def heldout_pc_term(
+        self,
+        params,
+        eval_batches,
+        key: jax.Array,
+    ) -> dict[str, float]:
+        """Held-out PC (spring) term at the settled latents, without any update.
+
+        ``spring`` already carries the precision ``1 / sigma2`` and the 1/2 of the
+        Gaussian energy. ``pc_unscaled`` removes both, i.e. it is the mean per
+        position of ``sum_l ||z*_l - z0_l||^2``, so runs with different ``sigma2``
+        are comparable. It needs labels (``z*`` is found with them) and runs
+        ``infer_steps`` inference steps per batch.
+        """
+        if not eval_batches:
+            return {"pc_spring": 0.0, "pc_unscaled": 0.0}
+
+        spring, unscaled = [], []
+        for i, ids in enumerate(eval_batches):
+            _, aux = self.train_grads(params, ids, jax.random.fold_in(key, i))
+            s = float(aux["spring"])
+            spring.append(s)
+            unscaled.append(2.0 * self.cfg.sigma2 * s)
+        return {
+            "pc_spring": sum(spring) / len(spring),
+            "pc_unscaled": sum(unscaled) / len(unscaled),
+        }
+
     def predict_latents(
         self,
         params,

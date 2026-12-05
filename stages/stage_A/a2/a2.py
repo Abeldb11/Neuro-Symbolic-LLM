@@ -986,6 +986,45 @@ def a2_diagnostics(
     return summary
 
 
+def a2_heldout_cpc(
+    substrate: FrozenSubstrate,
+    adapter: ResidualAdapter,
+    config: A2Config,
+    params: Mapping[str, Any],
+    eval_batches: Sequence[jax.Array],
+    *,
+    bank: LocalPredictorBank | None = None,
+    jit: bool = True,
+) -> float | None:
+    """Held-out, unweighted contrastive future loss of the trained adapter.
+
+    Reuses the training objective on validation batches, so the value is measured
+    with the run's own CPC settings (offsets, ``tau``, positive). Returns ``None``
+    when the CPC term is off or there are no batches. InfoNCE needs at least two
+    sequences per batch; otherwise the term is skipped and ``None`` is returned.
+    """
+    if not config.cpc.enabled or not eval_batches:
+        return None
+
+    def step(p: Mapping[str, Any], ids: jax.Array) -> jax.Array:
+        _, terms = _a2_objective(
+            p,
+            substrate=substrate,
+            adapter=adapter,
+            config=config,
+            input_ids=ids,
+            labels=None,
+            base=None,
+            bank=bank,
+            monitor=None,
+        )
+        return terms["cpc"]
+
+    fn = jax.jit(step) if jit else step
+    values = [float(fn(params, ids)) for ids in eval_batches if ids.shape[0] > 1]
+    return float(np.mean(values)) if values else None
+
+
 # Ablation arms
 
 ARM_DEFAULT_WEIGHTS = {"cpc": 0.05, "stab": 0.1, "hid": 0.1}

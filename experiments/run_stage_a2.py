@@ -37,6 +37,7 @@ from stages.stage_A.a2 import (  # noqa: E402
     A2Config,
     a2_audit,
     a2_diagnostics,
+    a2_heldout_cpc,
     adapter_params,
     apply_arm,
     audit_to_dict,
@@ -431,18 +432,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     # ---------------------------------------------------------
 
     def diagnostics(p, eval_set):
-        if bank is None:
-            return {}
+        out = {}
+        if bank is not None:
+            out = a2_diagnostics(
+                substrate,
+                adapter,
+                bank,
+                obj,
+                p,
+                eval_set,
+                jit=train_cfg.jit,
+            )
 
-        return a2_diagnostics(
-            substrate,
-            adapter,
-            bank,
-            obj,
-            p,
-            eval_set,
-            jit=train_cfg.jit,
+        # Held-out unweighted contrastive loss (used by the tuning study).
+        cpc_ref = a2_heldout_cpc(
+            substrate, adapter, obj, p, eval_set, bank=bank, jit=train_cfg.jit
         )
+        if cpc_ref is not None:
+            out = {**out, "cpc_ref": cpc_ref}
+        return out
 
     # ---------------------------------------------------------
     # A2 objective and optimizer

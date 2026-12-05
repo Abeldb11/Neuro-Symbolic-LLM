@@ -451,6 +451,19 @@ DEFAULT_CONFIGS = {
     "a2": ROOT / "configs" / "stage_A" / "a2_pc_inspired.yaml",
     "a3": ROOT / "configs" / "stage_A" / "a3_hybrid_pc.yaml",
 }
+
+
+def _stage_config(method: str, protocol: str) -> Path:
+    """Stage yaml for a run: the tuned one if ``BENCHMARK_TUNED_DIR`` has it."""
+    tuned = os.environ.get("BENCHMARK_TUNED_DIR")
+    if tuned:
+        path = Path(tuned) / method / f"{protocol}.yaml"
+        if path.is_file():
+            return path
+        print(f"No tuned config {path}; using the default for {method}.", flush=True)
+    return DEFAULT_CONFIGS[method]
+
+
 RUNNERS = {
     "a1": ROOT / "experiments" / "run_stage_a1.py",
     "a2": ROOT / "experiments" / "run_stage_a2.py",
@@ -1109,21 +1122,29 @@ def _load_stage_config(path: Path) -> dict[str, Any]:
     return config
 
 
+def _positive(value: Any, default: float) -> float:
+    """Keep a configured positive weight (e.g. a tuned one); else use ``default``."""
+    return float(value) if isinstance(value, int | float) and value > 0 else default
+
+
 def _set_method_variant(config: dict[str, Any], spec: RunSpec) -> None:
     if spec.method == "a2" and spec.a2_arm == "full":
         objective = config.setdefault("objective", {})
+        cpc = objective.get("cpc", {})
         objective["cpc"] = {
-            **objective.get("cpc", {}),
-            "weight": 0.05,
+            **cpc,
+            "weight": _positive(cpc.get("weight"), 0.05),
             "positive": "base",
         }
+        stab = objective.get("stab", {})
         objective["stab"] = {
-            **objective.get("stab", {}),
-            "weight": 0.1,
+            **stab,
+            "weight": _positive(stab.get("weight"), 0.1),
             "w_anch": 1.0,
             "w_smooth": 0.0,
         }
-        hid = {**objective.get("hid", {}), "weight": 0.1}
+        hid = {**objective.get("hid", {})}
+        hid["weight"] = _positive(hid.get("weight"), 0.1)
         hid["predictor"] = {**hid.get("predictor", {}), "detach_input": False}
         objective["hid"] = hid
         objective["hid_detach_input"] = False
@@ -1191,7 +1212,7 @@ def expand_specs(
                             seed=seed,
                             protocol=protocol,
                             run_id=run_id,
-                            config=str(DEFAULT_CONFIGS[method]),
+                            config=str(_stage_config(method, protocol)),
                             output_dir=str(attempts),
                             run_name="attempt-0001",
                             k=k,
@@ -2125,7 +2146,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--no-resume", action="store_true")
     parser.add_argument("--runtime-config", type=Path, default=DEFAULT_RUNTIME_CONFIG)
     parser.add_argument("--runtime-source")
+    parser.add_argument(
+        "--tuned-dir",
+        type=Path,
+        help="Use <dir>/<method>/<protocol>.yaml (written by `python -m tuning`) "
+        "instead of the default stage configs, where present.",
+    )
     args = parser.parse_args(argv)
+    if args.tuned_dir is not None:
+        os.environ["BENCHMARK_TUNED_DIR"] = str(args.tuned_dir.resolve())
     output_dir = args.output_dir.resolve()
     profiles = {
         "smoke": ([0], DEFAULT_RANKS, [4], ["sequential"]),

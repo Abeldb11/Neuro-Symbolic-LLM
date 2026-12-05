@@ -420,6 +420,16 @@ def run_one(
         summary["infer_steps"] = objective.infer_steps
         summary["runtime_data"] = runtime_data.metadata
 
+        # Held-out PC term at the settled latents (used by the tuning study).
+        summary["a3_heldout"] = {
+            "final": {
+                task.name: model.heldout_pc_term(
+                    params, task.eval_set, jax.random.PRNGKey(0)
+                )
+                for task in domains
+            }
+        }
+
         # ---------------------------------------------------------
         # Final test evaluation
         # ---------------------------------------------------------
