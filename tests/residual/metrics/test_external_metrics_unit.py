@@ -1,5 +1,4 @@
-"""Unit tests for the external metrics in metrics/performance.py.
-"""
+"""Unit tests for the external metrics in metrics/performance.py."""
 
 import math
 

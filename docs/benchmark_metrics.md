@@ -70,7 +70,7 @@ scores are excluded; `params_unchanged` remains a run-validity field.
 ROCStories supplies `rocstories_task_1..N` training chunks but one shared test
 split keyed by the configured dataset name (normally `rocstories`). Evaluation
 iterates the loader's test dictionary, not the task list. It does not duplicate
-the same test set under each task name. 
+the same test set under each task name.
 ### Refresh an existing run without retraining
 
 On the original training host, update the repository, retain the original
